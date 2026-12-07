@@ -66,6 +66,27 @@ for(const [name,engine,viewport] of [['Chromium',chromium,{width:1280,height:800
  await page.evaluate(()=>{revealSight();selfSight(true)});
  const download=page.waitForEvent('download');await page.evaluate(()=>exportSightXML());assert.match((await download).suggestedFilename(),/\.musicxml$/);
  await page.evaluate(()=>{cancelSight();$('sightCoachMethod').value='self';planSightCoach()});assert.ok(await page.evaluate(()=>sightCoach.plan.some(x=>x.mode==='transfer')));
+ // Exercise actual pinned dependencies locally, without relying on CDN availability.
+ await context.route('https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.9.0/build/opensheetmusicdisplay.min.js',route=>route.fulfill({path:'node_modules/opensheetmusicdisplay/build/opensheetmusicdisplay.min.js',contentType:'text/javascript'}));
+ await context.route('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',route=>route.fulfill({path:'node_modules/jspdf/dist/jspdf.umd.min.js',contentType:'text/javascript'}));
+ await page.evaluate(async()=>{view('sight');$('sightMode').value='transfer';sightSettings();$('sightLevel').value=4;$('sightClef').value='both';$('transferKey').value='G';await newSight()});
+ assert.equal(await page.evaluate(()=>sightTrial.notationEngine),'OSMD',name+' professional engraving');
+ assert.ok(await page.locator('#sightStage .engravedScore svg').count());
+ fs.mkdirSync('qa-artifacts',{recursive:true});
+ const slug=name.includes('iPad')?'webkit':'chromium';
+ await page.locator('#sightStage').screenshot({path:'qa-artifacts/'+slug+'-grand-staff.png'});
+ const layout=await page.evaluate(()=>{let el=document.querySelector('#sightStage .engravedScore svg'),r=el.getBoundingClientRect();return {width:r.width,height:r.height,marks:el.querySelectorAll('path').length}});
+ assert.ok(layout.width>100&&layout.height>50&&layout.marks>10,name+' visible score geometry');
+ await page.evaluate(()=>{sightTrial.hasStarted=true;revealSight();selfSight(true)});
+ const pdfDownload=page.waitForEvent('download',{timeout:60000});await page.evaluate(()=>exportSightPDF());const pdf=await pdfDownload;assert.match(pdf.suggestedFilename(),/\.pdf$/);await pdf.saveAs('qa-artifacts/'+slug+'-exercise.pdf');
+ const bytes=fs.readFileSync('qa-artifacts/'+slug+'-exercise.pdf');assert.equal(bytes.subarray(0,5).toString(),'%PDF-');assert.ok(bytes.length>1000&&bytes.includes(Buffer.from('%%EOF')),name+' PDF integrity');
+ await page.evaluate(async()=>{cancelSight();$('sightMode').value='rhythm';sightSettings();$('sightLevel').value=6;await newSight()});
+ assert.equal(await page.evaluate(()=>sightTrial.notationEngine),'OSMD',name+' rhythm engraving');
+ await page.locator('#sightStage').screenshot({path:'qa-artifacts/'+slug+'-rhythm.png'});
+ await page.evaluate(()=>{cancelSight();toggleSightFocus()});
+ assert.equal(await page.locator('#sightMenu').isVisible(),false);
+ await page.evaluate(()=>toggleSightFocus());
+ assert.equal(await page.locator('#sightMenu').isVisible(),true);
  assert.deepEqual(errors,[],name+' runtime errors');console.log(name+': '+result+' generated exercises; navigation, recall, persistence, Flash, XML download and tutor passed');
  await context.close();
  }finally{await browser.close()}
