@@ -1,0 +1,20 @@
+name: iOS simulator build
+on:
+  push:
+    branches: [ios-3.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: sh ios/prepare.sh
+      - name: Compile for simulator
+        run: |
+          xcodebuild -project ios/PianoMemory.xcodeproj -scheme PianoMemory -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
