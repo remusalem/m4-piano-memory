@@ -88,6 +88,9 @@ for(const [name,engine,viewport] of [['Chromium',chromium,{width:1280,height:800
  assert.equal(await page.locator('#sightMenu').isVisible(),false);
  await page.evaluate(()=>toggleSightFocus());
  assert.equal(await page.locator('#sightMenu').isVisible(),true);
+ await page.evaluate(()=>{openTempo();freeTempo()});assert.equal(await page.locator('#tempo').isVisible(),true);
+ const tempoChecks=await page.evaluate(()=>{let c=tempoConfig(),s={bpm:50,good:0,bad:0};c={...c,mode:'adaptive',start:50,goal:100,step:5,reps:3};for(let i=0;i<3;i++)s=tempoNext(s,true,c);if(s.bpm!==55)throw Error('Tempo progression');for(let i=0;i<2;i++)s=tempoNext(s,false,c);if(s.bpm!==50)throw Error('Tempo regression');let g=tempoGrid({...c,beats:4,bars:2,sub:2,mode:'gap',gap:'block'},60);if(g.events.length!==16||g.clicks.some(x=>x.at>=4000))throw Error('Tempo silence');let v=tempoGrid({...c,beats:4,bars:1,sub:2,mode:'rhythm',variation:'longshort'},60);if(v.events[1].at!==750)throw Error('Tempo rhythmic variant');return true});assert.equal(tempoChecks,true);
+ await page.evaluate(async()=>{$('tempoSound').checked=false;$('tempoStart').value=220;$('tempoBars').value=1;$('tempoMeter').value='2/4';await startTempo()});await page.waitForFunction(()=>tempoRun?.done===true);await page.evaluate(async()=>{rateTempo(true);await writeQueue});assert.equal(await page.evaluate(()=>db.tempo.history.at(-1).correct),true);
  assert.deepEqual(errors,[],name+' runtime errors');console.log(name+': '+result+' generated exercises; navigation, recall, persistence, Flash, XML download and tutor passed');
  await context.close();
  }finally{await browser.close()}
