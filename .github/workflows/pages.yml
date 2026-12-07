@@ -22,11 +22,19 @@ jobs:
         with:
           node-version: '22'
       - name: Install pinned browser test tools
-        run: npm install --no-save --no-package-lock playwright@1.51.1
+        run: npm install --no-save --no-package-lock playwright@1.51.1 opensheetmusicdisplay@1.9.0 jspdf@2.5.2
       - name: Install Chromium and WebKit
         run: npx playwright install --with-deps chromium webkit
       - name: Run mandatory regression tests
         run: node tests/quality.mjs
+      - name: Retain score and PDF evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m4-quality-evidence
+          path: qa-artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
   deploy:
     needs: quality
     runs-on: ubuntu-latest
