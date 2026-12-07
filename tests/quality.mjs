@@ -1,0 +1,74 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright';
+import http from 'node:http';
+import path from 'node:path';
+
+const html=fs.readFileSync('index.html','utf8');
+for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)) new vm.Script(m[1]);
+const server=http.createServer((req,res)=>{
+ const name=new URL(req.url,'http://localhost').pathname;
+ const file=name==='/'?'index.html':name.slice(1);
+ if(!['index.html','sw.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png'].includes(file)){res.writeHead(404);return res.end()}
+ try{let b=fs.readFileSync(path.resolve(file));res.setHeader('Content-Type',file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.png')?'image/png':'application/json');res.end(b)}catch{res.writeHead(404);res.end()}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const url='http://127.0.0.1:'+server.address().port+'/';
+const pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=';
+const seed={works:[{title:'QA obra',composer:'QA',frames:{1:[pixel,pixel,pixel,pixel],2:[pixel,pixel,pixel,pixel]},ratings:{},harmonies:{1:{text:'I V I'}},motor:{1:{text:'MD 1 2 3'}}}],wid:0};
+let total=0;
+try{
+for(const [name,engine,viewport] of [['Chromium',chromium,{width:1280,height:800}],['WebKit iPad horizontal',webkit,{width:1180,height:820}]]){
+ const browser=await engine.launch({headless:true});
+ try{
+ const context=await browser.newContext({viewport,hasTouch:name.includes('iPad'),acceptDownloads:true,serviceWorkers:'block'});
+ await context.route('https://**/*',r=>r.abort()); // deterministic offline fallback
+ await context.addInitScript(seed=>{if(!localStorage.getItem('m4-v1'))localStorage.setItem('m4-v1',JSON.stringify(seed))},seed);
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.waitForFunction(()=>typeof initializing!=='undefined'&&!initializing);
+ assert.equal(await page.evaluate(()=>w().title),'QA obra');
+ for(const id of ['library','editor','study','analysis','tutor','sight']){
+  await page.evaluate(id=>view(id),id);assert.equal(await page.locator('#'+id).isVisible(),true,id);total++;
+ }
+ const result=await page.evaluate(()=>{
+  let count=0;const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+  let seed=12345;const random=Math.random;Math.random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
+  try{
+  const modes={touch:6,clef:6,flash:10,patterns:6,automatic:6,rhythm:6,ahead:4,sound:6,flow:4,transfer:4};
+  for(const [mode,max] of Object.entries(modes)){
+   $('sightMode').value=mode;sightSettings();
+   check($('sightLevel').options.length===max,mode+' levels');
+   for(let l=1;l<=max;l++)for(const clef of ['treble','bass','both'])for(let j=0;j<5;j++){
+    $('sightLevel').value=l;$('sightClef').value=clef;
+    const t=sightGenerate();check(t.events.length>0,mode+' empty');
+    for(const e of t.events){check(Number.isFinite(e.at)&&e.notes.every(p=>Number.isInteger(p)&&p>=0&&p<=127),mode+' pitch');if(e.staff==='both')check(Math.min(...e.upper)>=Math.max(...e.lower),mode+' crossing')}
+    const xml=scoreXML(t),doc=new DOMParser().parseFromString(xml,'application/xml');check(!doc.querySelector('parsererror'),mode+' XML parse');check(doc.querySelectorAll('note').length>0,mode+' XML notes');
+    if(mode==='rhythm'){for(let b=0;b<t.bars;b++)check(t.cells.filter(e=>Math.floor(e.at/4)===b).reduce((v,e)=>v+e.d,0)===4,'rhythm duration');check(t.events.length===t.cells.filter(e=>!e.rest&&!e.tieStop).length,'rhythm ties');check(t.cells.filter(e=>e.tieStart).length===t.cells.filter(e=>e.tieStop).length,'tie pairing')}
+    count++;
+   }
+  }
+  }finally{Math.random=random}
+  let now=1000000000,r=nextRating(null,2,now);check(r.days===2,'first interval');for(const days of [4,8,16,30,30]){now=r.due;r=nextRating(r,2,now);check(r.days===days,'spaced repetition '+days)}check(nextRating(null,0,now).due-now===600000,'difficult interval');check(nextRating(null,1,now).days===1,'partial interval');
+  const notes=[{pitch:60,time:0},{pitch:62,time:50}];check(groupSightMidi(notes,[{notes:[60]},{notes:[62]}]).length===2,'fast melody');check(groupSightMidi([{pitch:60,time:0},{pitch:64,time:20},{pitch:67,time:35}],[{notes:[60,64,67]}]).length===1,'chord');
+  const e=evaluateMidi({events:[{at:0,notes:[60]},{at:1,notes:[62]}],timed:true},[{time:0,notes:[60]},{time:1000,notes:[62]}],60);check(e.notes===100&&e.rhythm===100,'MIDI exact');check(scoreRhythm([0,1000,2000],[0,2000],160).missing===1,'missing attack');
+  check(available(1,0)&&available(1,1)&&available(1,2)&&available(1,3)&&available(1,4)&&available(1,5)&&available(1,6),'Memory seven modes');
+  return count;
+ });total+=result;
+ await page.evaluate(()=>{view('study');n=1;k=0;shown=true;resetAttempt();toggle();rate(2)});
+ assert.equal(await page.evaluate(()=>w().ratings['1-0'].score),2);
+ await page.evaluate(async()=>{view('sight');$('sightMode').value='touch';sightSettings();await newSight();revealSight();selfSight(true);await writeQueue});
+ assert.equal(await page.evaluate(()=>db.sight.history.at(-1).correct),true);
+ await page.reload();await page.waitForFunction(()=>typeof initializing!=='undefined'&&!initializing);
+ assert.equal(await page.evaluate(()=>w().ratings['1-0'].score),2);assert.equal(await page.evaluate(()=>db.sight.history.at(-1).correct),true);
+ await page.evaluate(async()=>{view('sight');$('sightMode').value='flash';sightSettings();$('sightLevel').value=1;$('sightExposure').value=.3;await newSight()});
+ await page.waitForFunction(()=>sightTrial?.hidden===true);assert.match(await page.locator('#sightStage').innerText(),/memoria/i);
+ await page.evaluate(()=>{revealSight();selfSight(true)});
+ const download=page.waitForEvent('download');await page.evaluate(()=>exportSightXML());assert.match((await download).suggestedFilename(),/\.musicxml$/);
+ await page.evaluate(()=>{cancelSight();$('sightCoachMethod').value='self';planSightCoach()});assert.ok(await page.evaluate(()=>sightCoach.plan.some(x=>x.mode==='transfer')));
+ assert.deepEqual(errors,[],name+' runtime errors');console.log(name+': '+result+' generated exercises; navigation, recall, persistence, Flash, XML download and tutor passed');
+ await context.close();
+ }finally{await browser.close()}
+}
+console.log('Quality gate passed: '+total+' generation/navigation checks plus regression assertions.');
+}finally{await new Promise(r=>server.close(r))}
