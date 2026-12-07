@@ -41,7 +41,7 @@ for(const [name,engine,viewport] of [['Chromium',chromium,{width:1280,height:800
    check($('sightLevel').options.length===max,mode+' levels');
    for(let l=1;l<=max;l++)for(const clef of ['treble','bass','both'])for(let j=0;j<5;j++){
     $('sightLevel').value=l;$('sightClef').value=clef;
-    const t=sightGenerate();check(t.events.length>0,mode+' empty');
+    const t=sightGenerate();check(t.events.length>0,mode+' empty');check(qualityIssues(t).length===0,mode+' ergonomic constraints');
     for(const e of t.events){check(Number.isFinite(e.at)&&e.notes.every(p=>Number.isInteger(p)&&p>=0&&p<=127),mode+' pitch');if(e.staff==='both')check(Math.min(...e.upper)>=Math.max(...e.lower),mode+' crossing')}
     const xml=scoreXML(t),doc=new DOMParser().parseFromString(xml,'application/xml');check(!doc.querySelector('parsererror'),mode+' XML parse');check(doc.querySelectorAll('note').length>0,mode+' XML notes');
     if(mode==='rhythm'){for(let b=0;b<t.bars;b++)check(t.cells.filter(e=>Math.floor(e.at/4)===b).reduce((v,e)=>v+e.d,0)===4,'rhythm duration');check(t.events.length===t.cells.filter(e=>!e.rest&&!e.tieStop).length,'rhythm ties');check(t.cells.filter(e=>e.tieStart).length===t.cells.filter(e=>e.tieStop).length,'tie pairing')}
@@ -59,6 +59,7 @@ for(const [name,engine,viewport] of [['Chromium',chromium,{width:1280,height:800
  assert.equal(await page.evaluate(()=>w().ratings['1-0'].score),2);
  await page.evaluate(async()=>{view('sight');$('sightMode').value='touch';sightSettings();await newSight();revealSight();selfSight(true);await writeQueue});
  assert.equal(await page.evaluate(()=>db.sight.history.at(-1).correct),true);
+ await page.evaluate(async()=>{savePracticeFeedback();await writeQueue});assert.equal(await page.evaluate(()=>db.sight.history.at(-1).experience.comfort),5);
  await page.reload();await page.waitForFunction(()=>typeof initializing!=='undefined'&&!initializing);
  assert.equal(await page.evaluate(()=>w().ratings['1-0'].score),2);assert.equal(await page.evaluate(()=>db.sight.history.at(-1).correct),true);
  await page.evaluate(async()=>{view('sight');$('sightMode').value='flash';sightSettings();$('sightLevel').value=1;$('sightExposure').value=.3;await newSight()});
